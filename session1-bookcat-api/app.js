@@ -1,46 +1,377 @@
 const express = require("express");
-const sql = require("mssql");
-
 const app = express();
+const sql = require("mssql");
+require("dotenv").config();
 
+app.use(express.json());
+
+const port = 3000;
+
+// Lets routes read JSON sent in the request body as req.body.
+// This line must come before the routes.
+app.use(express.json());
+const dbConfig = {
+  server: process.env.DB_SERVER,
+  database: process.env.DB_DATABASE,
+  user: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  port: parseInt(process.env.DB_PORT) || 1433,
+  options: {
+    trustServerCertificate: true, // local development
+  },
+};
+
+// Session 1 OAL: the first two routes.
 app.get("/", (req, res) => {
-  res.send("Welcome to the Book Category API");
+  res.send("Hello from bookcat-api!");
 });
+
+const categories = [
+  { id: 1, name: "Fiction" },
+  { id: 2, name: "Science" },
+  { id: 3, name: "History" },
+];
 
 app.get("/categories", (req, res) => {
-  res.json([
-    { id: 1, name: "Fiction" },
-    { id: 2, name: "Non-Fiction" },
-    { id: 3, name: "Biography" },
-  ]);
+  res.json(categories);
 });
 
-app.get("/about", (req, res) => {
-  res.send(
-    "Hello! My name is Tan Sze Kiat! I look forward to becoming a skilled programmer for my hobbies and potential oppourtunities.",
-  );
-});
+// ---------------------------------------------------------------------
+// Session 2
+// ---------------------------------------------------------------------
 
-app.get("/db-test", async (req, res) => {
+// GET /publishers: all publishers.
+app.get("/publishers", async (req, res) => {
+  let connection;
   try {
-    const pool = await sql.connect({
-      server: "localhost",
-      port: 1433,
-      database: "NPBookstore",
-      user: "SK",
-      password: "NP",
-      options: { trustServerCertificate: true },
-    });
-    const result = await pool
+    connection = await sql.connect(dbConfig);
+    const result = await connection
       .request()
-      .query("SELECT COUNT(*) AS Total FROM Author");
-    await pool.close();
-    res.json({ connected: true, authors: result.recordset[0].Total });
+      .query("SELECT PublisherID, Name FROM Publisher");
+    res.status(200).json(result.recordset);
   } catch (err) {
-    res.status(500).json({ connected: false, error: err.message });
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing connection:", closeErr);
+      }
+    }
   }
 });
 
-app.listen(3000, () => {
-  console.log("Listening on port 3000");
+// GET /publishers/:id: one publisher.
+app.get("/publishers/:id", async (req, res) => {
+  const publisherId = parseInt(req.params.id);
+  if (isNaN(publisherId)) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("id", publisherId);
+    const result = await request.query(
+      "SELECT PublisherID, Name FROM Publisher WHERE PublisherID = @id",
+    );
+    if (!result.recordset[0]) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(200).json(result.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing connection:", closeErr);
+      }
+    }
+  }
+});
+
+// POST /publishers: add a publisher.
+app.post("/publishers", async (req, res) => {
+  const { id, name } = req.body;
+
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("id", id);
+    request.input("name", name);
+    const result = await request.query(
+      "INSERT INTO Publisher (PublisherID, Name) OUTPUT INSERTED.* VALUES (@id, @name)",
+    );
+    res.status(201).json(result.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing connection:", closeErr);
+      }
+    }
+  }
+});
+
+// PUT /publishers/:id: change a publisher's name.
+app.put("/publishers/:id", async (req, res) => {
+  const publisherId = parseInt(req.params.id);
+  if (isNaN(publisherId)) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+  const { name } = req.body;
+
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("id", publisherId);
+    request.input("name", name);
+    const result = await request.query(
+      "UPDATE Publisher SET Name = @name WHERE PublisherID = @id",
+    );
+    if (result.rowsAffected[0] === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(200).json({ PublisherID: publisherId, Name: name });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing connection:", closeErr);
+      }
+    }
+  }
+});
+
+// DELETE /publishers/:id: remove a publisher.
+app.delete("/publishers/:id", async (req, res) => {
+  const publisherId = parseInt(req.params.id);
+  if (isNaN(publisherId)) {
+    return res.status(400).json({ error: "Invalid id" });
+  }
+
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("id", publisherId);
+    const result = await request.query(
+      "DELETE FROM Publisher WHERE PublisherID = @id",
+    );
+    if (result.rowsAffected[0] === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing connection:", closeErr);
+      }
+    }
+  }
+});
+app.get("/bookcopies/:isbn/:copyNo", async (req, res) => {
+  try {
+    connection = sql.connection.request();
+    const request = connection.request();
+    request.input("isbn", sql.Char(10), req.params.isbn);
+    request.input("copyNo", sql.Int, req.params.copyNo);
+    const result = await request.query(
+      "SELECT * FROM BookCopy WHERE ISBN=@isbn AND CopyNo=@copyNo",
+    );
+
+    res.status(200).json(result.recordset);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Not found" });
+  } finally {
+    if (connection) {
+      try {
+        await connection.close();
+      } catch (closeErr) {
+        console.error("Error closing connection:", closeErr);
+      }
+    }
+  }
+});
+
+// GET all books
+app.get("/books", async (req, res) => {
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const result = await connection
+      .request()
+      .query("SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book");
+    res.status(200).json(result.recordset);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Database error" });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
+// GET one book by ISBN
+app.get("/books/:isbn", async (req, res) => {
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("isbn", sql.Char(10), req.params.isbn);
+    const result = await request.query(
+      "SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book WHERE ISBN = @isbn",
+    );
+    if (result.recordset.length === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(200).json(result.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Database error" });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
+// POST a new book and its author, in one transaction
+app.post("/books", async (req, res) => {
+  const { isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body;
+  let connection;
+  let transaction;
+  try {
+    connection = await sql.connect(dbConfig);
+    transaction = new sql.Transaction(connection);
+    await transaction.begin();
+
+    const bookRequest = transaction.request();
+    bookRequest.input("isbn", sql.Char(10), isbn);
+    bookRequest.input("title", sql.VarChar(200), title);
+    bookRequest.input("yearPublish", sql.Char(4), yearPublish);
+    bookRequest.input("publisherId", sql.SmallInt, publisherId);
+    bookRequest.input("bookCat", sql.Char(2), bookCat);
+    const bookResult = await bookRequest.query(
+      "INSERT INTO Book (ISBN, Title, YearPublish, PublisherID, BookCat) " +
+        "OUTPUT INSERTED.* VALUES (@isbn, @title, @yearPublish, @publisherId, @bookCat)",
+    );
+
+    const authorRequest = transaction.request();
+    authorRequest.input("isbn", sql.Char(10), isbn);
+    authorRequest.input("authorId", sql.SmallInt, authorId);
+    await authorRequest.query(
+      "INSERT INTO BookAuthor (ISBN, AuthorID) VALUES (@isbn, @authorId)",
+    );
+
+    await transaction.commit();
+    res.status(201).json(bookResult.recordset[0]);
+  } catch (err) {
+    console.error(err);
+    if (transaction) {
+      try {
+        await transaction.rollback();
+      } catch (rollbackErr) {
+        console.error(rollbackErr);
+      }
+    }
+    res.status(500).json({ error: "Database error" });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
+// GET one copy of a book
+app.get("/books/:isbn/copies/:copyNo", async (req, res) => {
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("isbn", sql.Char(10), req.params.isbn);
+    request.input("copyNo", sql.TinyInt, req.params.copyNo);
+    const result = await request.query(
+      "SELECT ISBN, CopyNo, RentalRate, Status FROM BookCopy " +
+        "WHERE ISBN = @isbn AND CopyNo = @copyNo",
+    );
+    if (result.recordset.length === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(200).json(result.recordset);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Database error" });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
+// PUT: change one copy's rental rate
+app.put("/books/:isbn/copies/:copyNo", async (req, res) => {
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("isbn", sql.Char(10), req.params.isbn);
+    request.input("copyNo", sql.TinyInt, req.params.copyNo);
+    request.input("rentalRate", sql.SmallMoney, req.body.rentalRate);
+    const result = await request.query(
+      "UPDATE BookCopy SET RentalRate = @rentalRate OUTPUT INSERTED.* " +
+        "WHERE ISBN = @isbn AND CopyNo = @copyNo",
+    );
+    if (result.rowsAffected === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(200).json(result.recordset);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Database error" });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
+// DELETE one copy of a book
+app.delete("/books/:isbn/copies/:copyNo", async (req, res) => {
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("isbn", sql.Char(10), req.params.isbn);
+    request.input("copyNo", sql.TinyInt, req.params.copyNo);
+    const result = await request.query(
+      "DELETE FROM BookCopy WHERE ISBN = @isbn AND CopyNo = @copyNo",
+    );
+    if (result.rowsAffected[0] === 0) {
+      return res.status(404).json({ error: "Not found" });
+    }
+    res.status(204).send();
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Database error" });
+  } finally {
+    if (connection) await connection.close();
+  }
+});
+
+app.listen(port, () => {
+  console.log(`bookcat-api listening on http://localhost:${port}`);
 });
