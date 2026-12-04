@@ -27,14 +27,7 @@ async function createBook(req, res) {
   const { isbn, title, yearPublish, publisherId, bookCat, authorId } =
     req.body || {};
 
-  if (
-    !isbn ||
-    !title ||
-    !yearPublish ||
-    !publisherId ||
-    !bookCat ||
-    !authorId
-  ) {
+  if (!isbn || !title || !yearPublish || !publisherId || !authorId) {
     return res.status(400).json({ error: "All fields are required" });
   }
 
@@ -44,7 +37,7 @@ async function createBook(req, res) {
       title,
       yearPublish,
       publisherId,
-      bookCat,
+      bookCat: bookCat ?? null,
       authorId,
     });
     res.status(201).json(newBook);
