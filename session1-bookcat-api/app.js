@@ -31,7 +31,7 @@ app.put("/publishers/:id", publisherController.updatePublisher);
 app.delete("/publishers/:id", publisherController.deletePublisher);
 
 // Book Copies
-app.get("/bookcopies/:isbn/:copyNo", bookCopyController.getCopy);
+app.get("/books/:isbn/copies/:copyNo", bookCopyController.getCopy);
 app.put("/books/:isbn/copies/:copyNo", bookCopyController.updateRate);
 app.delete("/books/:isbn/copies/:copyNo", bookCopyController.deleteCopy);
 app.put("/books/:isbn/copies/:copyNo/rent", bookCopyController.rentCopy);
