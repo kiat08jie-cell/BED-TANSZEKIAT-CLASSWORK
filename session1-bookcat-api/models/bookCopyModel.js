@@ -100,6 +100,26 @@ async function markReturned(isbn, copyNo) {
   }
 }
 
+async function addCopy(isbn, copyNo, rentalRate) {
+  let connection;
+  try {
+    connection = await sql.connect(dbConfig);
+    const request = connection.request();
+    request.input("isbn", sql.Char(10), isbn);
+    request.input("copyNo", sql.TinyInt, copyNo);
+    request.input("rentalRate", sql.SmallMoney, rentalRate);
+    request.input("dateIn", sql.DateTime, new Date());
+    const result = await request.query(
+      "INSERT INTO BookCopy (ISBN, CopyNo, RentalRate, Status, DateIn) " +
+        "OUTPUT INSERTED.* " +
+        "VALUES (@isbn, @copyNo, @rentalRate, 'D', @dateIn)",
+    );
+    return result.recordset[0];
+  } finally {
+    if (connection) await connection.close();
+  }
+}
+
 module.exports = {
   getCopy,
   updateRate,
@@ -107,4 +127,5 @@ module.exports = {
   checkAvailable,
   markRented,
   markReturned,
+  addCopy,
 };

@@ -41,6 +41,7 @@ app.put("/books/:isbn/copies/:copyNo/return", bookCopyController.returnCopy);
 app.get("/books", bookController.getAllBooks);
 app.get("/books/:isbn", bookController.getBookByIsbn);
 app.post("/books", bookController.createBook);
+app.post("/books/:isbn/copies", bookCopyController.createCopy);
 
 app.listen(port, () => {
   console.log(`bookcat-api listening on http://localhost:${port}`);
